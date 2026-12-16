@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OInbox
+GenericName=Phishing Email Header Analyzer
+Comment=Phishing email header analyzer — SPF, DKIM, DMARC, ARC, hop path, spoofing, lookalike domains, risky attachments and risk scoring
+Exec=x-terminal-emulator -e bash -c "OInbox; echo; read -n1 -r -p 'Press any key to close...'"
+Icon=/usr/share/icons/Owl.png
+Terminal=false
+Categories=OForensics;
+Keywords=OInbox;owlsec;security;forensics;phishing;spf;dkim;dmarc;arc;email;
+StartupNotify=true

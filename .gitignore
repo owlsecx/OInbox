@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# OInbox runtime config / reports (written under ~/.config/oinbox)
+/.config/oinbox/
+
+# compiled binary
+OInbox
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store

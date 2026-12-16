@@ -1,91 +1,93 @@
-# 🦉 OInbox
+<h1 align="center">🦉 OInbox</h1>
+
+<p align="center"><b>Phishing Email Header Analyzer</b><br/>
+SPF · DKIM · DMARC · ARC · hop path · spoofing · lookalike domains · risk scoring</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Linux-0a0c10?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Category-OForensics-blue?style=flat-square"/>
-  <img src="https://img.shields.io/badge/License-Source_by_2027-red?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Part%20of-OwlSec%20Toolkit-7b5ea7?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Version-1.1-cyan?style=flat-square"/>
+  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Category-OForensics-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/License-GPL--3.0-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Version-1.0-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
 
-> **OInbox** — Phishing Email Header Analyzer
+<p align="center">
+  <a href="https://github.com/owlsecx/OInbox/releases/tag/v1.0"><b>⬇️ Download v1.0</b></a> ·
+  <a href="https://owlsec.org"><b>owlsec.org</b></a>
+</p>
 
 ---
 
-> ⚠️ **AUTHORISED USE ONLY** — Use only on systems you own or have explicit written permission to test. Unauthorised use is illegal.
-
----
+> ⚠️ **For EDUCATIONAL and AUTHORIZED forensic analysis ONLY.** Analyse only email
+> you are permitted to inspect.
 
 ## 📌 Overview
 
-OInbox analyses phishing and suspicious email headers with SPF, DKIM, DMARC, ARC, hop-path, and spoofing checks. It scores risk, flags lookalike domains, and can optionally enrich with GeoIP. Single-file and batch folder modes plus JSON output support SOC triage of .eml evidence.
+> 🔓 Fully open source (GNU GPL-3.0) · pure Python standard library · no runtime dependencies.
 
----
+OInbox parses raw email headers and assesses them for phishing. It reads SPF /
+DKIM / DMARC / ARC authentication results, reconstructs the `Received` hop path,
+detects sender spoofing (From vs Return-Path vs authenticated domain), flags
+lookalike / homoglyph domains against a brand list, spots free-mail and
+bulk-mailer senders and risky attachments, optionally enriches sender IPs with a
+GeoIP lookup, and rolls everything into a weighted risk score. It works on a
+single pasted message or file, or batch-analyses a folder, and writes JSON and
+CSV reports.
+
+## 💭 Why I built this
+
+When a suspicious email lands, the answer is in the headers — but reading them by
+hand is slow and easy to get wrong. I wanted one tool that takes the raw headers
+and immediately says: did authentication pass, does the From match the path, is
+this a lookalike of a real brand, what's the attachment, and how risky is it
+overall — scored and exportable, with a batch mode for a whole quarantine folder.
 
 ## ✨ Features
 
-- Parse raw .eml/.txt headers for authentication results
-- SPF, DKIM, DMARC, and ARC oriented validation signals
-- Hop-path reconstruction and spoofing/lookalike detection
-- Risk scoring with attachment-aware context
-- Optional GeoIP lookup (off by default)
-- Batch folder analysis and JSON stdout for pipelines
+- **Authentication** — SPF / DKIM / DMARC / ARC results parsing
+- **Hop path** — `Received` chain, first external IP, private-IP awareness
+- **Spoofing** — From vs Return-Path vs authenticated domain mismatch
+- **Lookalike domains** — homoglyph normalisation against a brand list
+- **Free-mail / bulk-mailer** sender detection
+- **Attachments** — extracts names, flags risky extensions
+- **GeoIP** — optional sender-IP enrichment (`--geoip` / `--no-geoip`)
+- **Risk score** with a graded verdict (exit 2 on high risk)
+- **Batch mode** over a folder, **JSON / CSV** reports
+- Interactive menu-driven TUI and a full non-interactive CLI
 
----
+## 📥 Install
 
-## ⚙️ Requirements
-
-- **Linux**
-- **No Python installation needed** — runs as a standalone executable
-
----
+```bash
+git clone https://github.com/owlsecx/OInbox.git
+cd OInbox
+pip install .          # installs the `OInbox` command
+# or: python3 -m oinbox
+```
 
 ## 🚀 Usage
 
 ```bash
-./OInbox --file suspicious.eml
-./OInbox --batch ./eml_inbox --json
-./OInbox --file note.eml --geoip
-./OInbox --help
+OInbox                                   # interactive menu
+OInbox --file message.eml                # analyse a single message
+OInbox --file message.eml --json         # machine-readable output
+OInbox --batch ./quarantine --quiet      # analyse a folder
+OInbox --file message.eml --no-geoip     # skip the network lookup
+OInbox --version
 ```
 
----
+## 🗂️ Project layout
+
+A Python package (`oinbox/`): `identity_constants`, `logging_setup`,
+`colour_design_system`, `banner`, `help_text`, `ui_primitives`, `config_model`,
+`session_state`, `geoip`, `regex_parsers`, `lookalike`, `analyzer`, `render`,
+`reports`, `interactive_modules`, `cli_mode`, `main_menu`, `arg_parser` and
+`entry_point`.
 
 ## 📦 Part of OwlSec Toolkit
 
-This tool is part of the **OwlSec** suite — a collection of 275+ security and privacy tools.
-
-🔗 [owlsec.org](https://owlsec.org)
-
----
+275+ original security and privacy tools — [owlsec.org](https://owlsec.org).
 
 ## ©️ License
 
-© 2026 Owlsec LLC. All rights reserved — source will be published by 1 January 2027.
-
-*Tools are distributed as pre-built executables until their source is published, by 1 January 2027 at the latest.*
-
----
-
-## 🔍 Verification & Transparency
-
-This tool is a pre-built executable until its source is published. These files let you see exactly what is inside it,
-without the source:
-
-- [`SBOM.cdx.json`](SBOM.cdx.json) — CycloneDX inventory: SHA-256 of this
-  binary, bundled CPython version, and every bundled library with its exact
-  version and license. Feed it to Grype, Trivy or Dependency-Track to audit
-  our dependencies for CVEs yourself.
-- [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) — the full license text
-  of every third-party component, extracted from this binary.
-
-**No telemetry, no analytics, no licence check-in.** This tool does not phone
-home. Verify that claim yourself:
-
-```bash
-sudo strace -f -e trace=network ./OInbox --help   # watch every network call
-firejail --net=none ./OInbox --help               # deny the network entirely
-```
-
-Release signing, GPL compliance and vulnerability reporting:
-[**TRUST.md**](https://github.com/owlsecx/owl-os/blob/main/TRUST.md)
+© 2026 Khaled.s.Haddad / Owlsec LLC — [GNU GPL-3.0](LICENSE).
