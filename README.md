@@ -19,8 +19,7 @@ SPF · DKIM · DMARC · ARC · hop path · spoofing · lookalike domains · risk
 
 ---
 
-> ⚠️ **For EDUCATIONAL and AUTHORIZED forensic analysis ONLY.** Analyse only email
-> you are permitted to inspect.
+> ⚠️ **AUTHORISED USE ONLY** — Analyse only email you are permitted to inspect. Unauthorised use is illegal.
 
 ## 📌 Overview
 
@@ -55,6 +54,12 @@ overall — scored and exportable, with a batch mode for a whole quarantine fold
 - **Risk score** with a graded verdict (exit 2 on high risk)
 - **Batch mode** over a folder, **JSON / CSV** reports
 - Interactive menu-driven TUI and a full non-interactive CLI
+
+## ⚙️ Requirements
+
+- **Linux**
+- Prebuilt binary: nothing else needed
+- From source: Python 3.8+, standard library only
 
 ## 📥 Install
 
