@@ -8,7 +8,7 @@ version = "1.0"
 description = "Phishing email header analyzer — parses raw email headers for SPF/DKIM/DMARC/ARC results, Received hop path, sender spoofing, lookalike/homoglyph domains and risky attachments, with a weighted risk score, batch mode and JSON/CSV reports"
 readme = "README.md"
 requires-python = ">=3.8"
-license = { text = "GPL-3.0" }
+license = { text = "GPL-3.0-only" }
 authors = [{ name = "khaled.s.haddad" }]
 keywords = ["phishing", "email", "headers", "spf", "dkim", "dmarc", "arc", "forensics", "owlsec"]
 classifiers = [
