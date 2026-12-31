@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from email.errors import HeaderParseError
+from email.header import decode_header, make_header
+from email.utils import parseaddr
 from typing import List, Optional, Tuple
 import ipaddress
 import re
@@ -9,8 +12,7 @@ import re
 # ═══════════════════════════════════════════════════════════════
 
 
-_IP_RE       = re.compile(r'\b(\d{1,3}\.){3}\d{1,3}\b')
-_IPv6_RE     = re.compile(r'(?i)(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}')
+_ANY_IP_RE   = re.compile(r'(?i)(?<![\w.:])(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7})(?![\w:])')
 _RECEIVED_RE = re.compile(
     r'(?:from\s+(?P<from>[^\s;(]+)(?:\s+\((?P<from_paren>[^)]+)\))?'
     r'.*?)?by\s+(?P<by>[^\s;(]+)',
@@ -18,21 +20,19 @@ _RECEIVED_RE = re.compile(
 )
 _DATE_IN_RECV = re.compile(r';\s*(.+)$', re.DOTALL)
 _AUTH_PROTO   = re.compile(
-    r'(spf|dkim|dmarc|arc)\s*=\s*'
+    r'(?<![\w.-])(spf|dkim|dmarc|arc)\s*=\s*'
     r'(pass|fail|softfail|neutral|none|permerror|temperror|hardfail|best_guess_pass)',
     re.IGNORECASE,
 )
 
 
 def _first_ip(text: str) -> Optional[str]:
-    m = _IP_RE.search(text)
-    if m:
-        # Validate it is actually an IP address
+    """The first real IPv4 or IPv6 address in a text."""
+    for m in _ANY_IP_RE.finditer(text):
         try:
-            ipaddress.IPv4Address(m.group(0))
-            return m.group(0)
+            return str(ipaddress.ip_address(m.group(0)))
         except ValueError:
-            pass
+            continue
     return None
 
 
@@ -44,17 +44,38 @@ def _is_private_ip(ip: str) -> bool:
         return False
 
 
-def _normalize_email(addr: str) -> str:
-    """Lower-case, strip angle brackets and whitespace."""
-    return addr.strip().strip("<>").lower()
 
 
 def _domain_of(addr: str) -> str:
-    """Extract domain from an e-mail address string."""
-    addr = _normalize_email(addr)
-    if "@" in addr:
-        return addr.split("@", 1)[-1].strip().rstrip(">").lower()
-    return ""
+    """Domain of the real address, not of one written into the display name."""
+    return _split_address(addr)[1].rpartition("@")[2].strip().rstrip(".").lower()
+
+
+def _split_address(value: str) -> Tuple[str, str]:
+    """(display name, address) of a From / Reply-To / Return-Path value."""
+    name, address = parseaddr(value)
+    if "@" not in address:                      # odd quoting: the address stands in the last <…>
+        found = re.findall(r"<([^<>\s]+@[^<>\s]+)>", value) or re.findall(r"[^<>\s\"',;]+@[^<>\s\"',;]+", value)
+        address = found[-1] if found else ""
+    return _decode_words(name), address.lower()
+
+
+def _decode_words(value: str) -> str:
+    """=?utf-8?B?…?= as readable text."""
+    if "=?" not in value:
+        return value
+    try:
+        return str(make_header(decode_header(value)))
+    except (ValueError, LookupError, HeaderParseError):
+        return value
+
+
+_TWO_LEVEL = re.compile(r"\.(?:co|com|net|org|gov|ac|edu|gob|or|ne|go)\.[a-z]{2}$")
+
+
+def _org_domain(domain: str) -> str:
+    """mail.shop.example.co.uk -> example.co.uk"""
+    return ".".join(domain.split(".")[-(3 if _TWO_LEVEL.search(domain) else 2):])
 
 
 def _parse_folded_headers(raw: str) -> List[Tuple[str, str]]:

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 import ipaddress
 import json
 
@@ -11,30 +11,27 @@ from .banner import banner
 from .colour_design_system import C, color
 from .config_model import CONFIG_PATH
 from .geoip import geoip_lookup
-from .logging_setup import log
+from .cli_mode import analyze_file
+from .message import read_message, split_message
+from .page import batch_page, message_page
 from .regex_parsers import _is_private_ip
 from .render import _RISK_COLOR, print_analysis
-from .reports import save_batch_csv, save_json_report
-from .session_state import _CFG
-from .ui_primitives import _prompt, _prompt_bool, _prompt_int, clear, err, nfo, now_str, ok, print_header, row, section, warn
-from . import session_state as state
+from .reports import save_batch_csv, save_json_report, save_page
+from .session_state import LAST, _CFG
+from .ui_primitives import _NO_CONTROL, _prompt, _prompt_bool, _prompt_int, clear, err, nfo, ok, print_header, row, section, warn
 
 # ═══════════════════════════════════════════════════════════════
 # INTERACTIVE MODULES
 # ═══════════════════════════════════════════════════════════════
 
 
-def _run_analysis(raw: str, source_label: str = "") -> Optional[Dict[str, Any]]:
+def _run_analysis(raw: str, source_label: str = "", names: Sequence[str] = ()) -> Optional[Dict[str, Any]]:
     """Parse, analyze, display, and optionally save."""
-    raw = raw.strip()
-    if not raw:
-        err("No header content provided."); return None
-
     analyzer = HeaderAnalyzer(_CFG)
-    result   = analyzer.analyze(raw)
+    result   = analyzer.analyze(raw, names)
     if source_label:
         result["_file"] = source_label
-    state._LAST_RESULT = result
+    LAST["result"] = result
 
     print_header("Analysis Result")
     print_analysis(result)
@@ -43,8 +40,8 @@ def _run_analysis(raw: str, source_label: str = "") -> Optional[Dict[str, Any]]:
         try:
             p = save_json_report(result, _CFG.output_dir)
             ok(f"Saved JSON → {p}")
-        except OSError:
-            pass
+        except OSError as exc:
+            err(f"JSON not saved: {exc}")
     return result
 
 
@@ -62,17 +59,18 @@ def module_analyze_paste() -> None:
         try:
             line = input(color("  > ", C.DIM))
         except EOFError:
+            print()
             break
         if line.strip() == "---":
             break
         lines.append(line)
 
-    raw = "\n".join(lines)
-    # strip body if full .eml pasted
-    if "\n\n" in raw:
-        raw = raw.split("\n\n", 1)[0]
-
-    _run_analysis(raw, "paste")
+    try:
+        raw, names = split_message("\n".join(lines).encode("utf-8", "replace"))
+    except ValueError as exc:
+        err(f"Nothing analysed: {exc}")
+        return
+    _run_analysis(raw, "paste", names)
 
 
 def module_analyze_file() -> None:
@@ -80,7 +78,7 @@ def module_analyze_file() -> None:
     print_header("Analyze — From File")
     print()
 
-    path = _prompt("Path to .eml or .txt file")
+    path = _prompt("Path to .eml or .txt file").strip("'\"")
     if not path:
         err("No path provided."); return
     fp = Path(path).expanduser()
@@ -88,14 +86,11 @@ def module_analyze_file() -> None:
         err(f"File not found: {fp}"); return
 
     try:
-        raw = fp.read_text(encoding="utf-8", errors="ignore")
-    except OSError as exc:
-        err(f"Cannot read file: {exc}"); return
+        raw, names = read_message(fp)
+    except (OSError, ValueError) as exc:
+        err(f"Nothing analysed: {exc}"); return
 
-    if "\n\n" in raw:
-        raw = raw.split("\n\n", 1)[0]
-
-    _run_analysis(raw, fp.name)
+    _run_analysis(raw, fp.name, names)
 
 
 def module_batch_analyze() -> None:
@@ -103,7 +98,7 @@ def module_batch_analyze() -> None:
     print_header("Batch Analyze — Folder")
     print()
 
-    folder = _prompt("Folder path containing .eml / .txt files")
+    folder = _prompt("Folder path containing .eml / .txt files").strip("'\"")
     if not folder:
         err("No path provided."); return
     dp = Path(folder).expanduser()
@@ -123,29 +118,16 @@ def module_batch_analyze() -> None:
     results: List[Dict[str, Any]] = []
 
     for fp in files:
-        try:
-            raw = fp.read_text(encoding="utf-8", errors="ignore")
-            if "\n\n" in raw:
-                raw = raw.split("\n\n", 1)[0]
-            r = analyzer.analyze(raw)
-            r["_file"] = fp.name
-        except Exception as exc:
-            log.warning("Error processing %s: %s", fp.name, exc)
-            r = {
-                "_file": fp.name, "risk_level": "ERROR",
-                "risk_score": 0, "summary": {}, "authentication": {},
-                "hop_path": [], "indicators": [], "timing": {}, "geoip": {},
-                "timestamp": now_str(), "error": str(exc),
-            }
+        r = analyze_file(analyzer, fp)
         results.append(r)
 
         risk = r.get("risk_level", "?")
         rc   = _RISK_COLOR.get(risk, C.WHITE)
         print("  " + color("│", C.YELLOW) + "  " +
               color(fp.name[:44].ljust(46), C.WHITE) +
-              color(risk, rc))
+              color(risk, rc) + color("  " + r.get("error", ""), C.DIM))
 
-    state._LAST_RESULT = {"batch": results}
+    LAST["result"] = {"batch": results}
 
     # Summary table
     section("Batch Summary")
@@ -164,8 +146,8 @@ def module_batch_analyze() -> None:
             for r in results:
                 save_json_report(r, _CFG.output_dir)
             ok(f"JSON reports → {_CFG.output_dir}/")
-    except OSError:
-        pass
+    except OSError as exc:
+        err(f"Not saved: {exc}")
 
 
 def module_last_results() -> None:
@@ -173,11 +155,11 @@ def module_last_results() -> None:
     print_header("Last Results")
     print()
 
-    if state._LAST_RESULT is None:
+    if LAST["result"] is None:
         warn("No results yet — run an analysis first."); return
 
-    if "batch" in state._LAST_RESULT:
-        for r in state._LAST_RESULT["batch"]:
+    if "batch" in LAST["result"]:
+        for r in LAST["result"]["batch"]:
             risk = r.get("risk_level", "?")
             rc   = _RISK_COLOR.get(risk, C.WHITE)
             print("  " + color("│", C.YELLOW) + "  " +
@@ -185,12 +167,12 @@ def module_last_results() -> None:
                   color(risk, rc) +
                   color(f"  score={r.get('risk_score', 0)}", C.DIM))
     else:
-        print_analysis(state._LAST_RESULT)
+        print_analysis(LAST["result"])
 
     print()
     if _prompt_bool("Print raw JSON?"):
         print()
-        print(color(json.dumps(state._LAST_RESULT, indent=2, ensure_ascii=False)[:6000], C.DIM))
+        print(color(json.dumps(LAST["result"], indent=2, ensure_ascii=False).translate(_NO_CONTROL), C.DIM))
 
 
 def module_export() -> None:
@@ -198,16 +180,19 @@ def module_export() -> None:
     print_header("Export Report")
     print()
 
-    if state._LAST_RESULT is None:
+    if LAST["result"] is None:
         warn("No results — run an analysis first."); return
 
     try:
-        if "batch" in state._LAST_RESULT:
-            cp = save_batch_csv(state._LAST_RESULT["batch"], _CFG.output_dir)
+        if "batch" in LAST["result"]:
+            cp = save_batch_csv(LAST["result"]["batch"], _CFG.output_dir)
             ok(f"CSV saved → {cp}")
+            p = save_page(batch_page(LAST["result"]["batch"]), _CFG.output_dir)
         else:
-            p = save_json_report(state._LAST_RESULT, _CFG.output_dir)
+            p = save_json_report(LAST["result"], _CFG.output_dir)
             ok(f"JSON saved → {p}")
+            p = save_page(message_page(LAST["result"]), _CFG.output_dir)
+        ok(f"Page saved → {p}")
     except OSError as exc:
         err(f"Export failed: {exc}")
 

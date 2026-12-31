@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 import ipaddress
 import re
 
@@ -10,7 +10,7 @@ from .config_model import OHeaderConfig
 from .geoip import geoip_lookup
 from .identity_constants import VERSION
 from .lookalike import _BULK_MAILER_RE, _FREE_DOMAINS, detect_lookalike, extract_attachment_names
-from .regex_parsers import _AUTH_PROTO, _DATE_IN_RECV, _RECEIVED_RE, _domain_of, _first_ip, _get_all, _get_first, _is_private_ip, _parse_folded_headers
+from .regex_parsers import _AUTH_PROTO, _DATE_IN_RECV, _RECEIVED_RE, _decode_words, _domain_of, _first_ip, _get_all, _get_first, _is_private_ip, _org_domain, _parse_folded_headers, _split_address
 from .ui_primitives import now_str
 
 # ═══════════════════════════════════════════════════════════════
@@ -31,7 +31,7 @@ class HeaderAnalyzer:
         self.cfg = cfg
 
     # ─────────────────────────────────────────────────────────
-    def analyze(self, raw: str) -> Dict[str, Any]:
+    def analyze(self, raw: str, attachments: Sequence[str] = ()) -> Dict[str, Any]:
         cfg     = self.cfg
         headers = _parse_folded_headers(raw)
 
@@ -47,6 +47,7 @@ class HeaderAnalyzer:
             "timing":         {},
             "geoip":          {},
             "indicators":     [],
+            "notes":          [],
             "risk_score":     0,
             "risk_level":     "LOW",
         }
@@ -67,6 +68,9 @@ class HeaderAnalyzer:
         s["mime_version"]     = _get_first(headers, "MIME-Version", "")
         s["content_type"]     = _get_first(headers, "Content-Type", "")
 
+        for key in ("from", "to", "reply_to", "subject"):
+            s[key] = _decode_words(s[key])
+
         # ── Authentication-Results ────────────────────────────
         auth_raw_list = _get_all(headers, "Authentication-Results")
         # Also honour ARC-Authentication-Results
@@ -79,6 +83,10 @@ class HeaderAnalyzer:
             # keep the first (= most authoritative) occurrence
             if key not in auth:
                 auth[key] = verdict.lower()
+        # servers without Authentication-Results write Received-SPF
+        spf_line = _get_first(headers, "Received-SPF", "").split(" ", 1)[0].lower().strip("();:")
+        if "SPF" not in auth and spf_line in ("pass", "fail", "softfail", "neutral", "none", "permerror", "temperror"):
+            auth["SPF"] = spf_line
         result["authentication"] = auth
 
         # ── Received hop path ─────────────────────────────────
@@ -102,8 +110,10 @@ class HeaderAnalyzer:
             if m:
                 hop["from"] = (m.group("from") or "").strip()
                 hop["by"]   = (m.group("by")   or "").strip()
-                paren        = m.group("from_paren") or ""
-                hop["from_ip"] = _first_ip(paren) or _first_ip(hop["from"])
+                # the server that took the mail writes the address in brackets, after the
+                # name the sender gave itself
+                sender = recv[:m.start("by")] if m.group("from") else ""
+                hop["from_ip"] = _first_ip(sender.partition(hop["from"])[2]) or _first_ip(hop["from"])
                 hop["by_ip"]   = _first_ip(hop["by"])
                 if hop["from_ip"]:
                     hop["private"] = _is_private_ip(hop["from_ip"])
@@ -113,7 +123,7 @@ class HeaderAnalyzer:
                 ts_raw = dm.group(1).strip()
                 hop["timestamp"] = ts_raw[:80]
                 try:
-                    dt = parsedate_to_datetime(ts_raw)
+                    dt = parsedate_to_datetime(re.sub(r"\s*\([^)]*\)\s*$", "", ts_raw))
                     if dt.tzinfo is None:
                         dt = dt.replace(tzinfo=timezone.utc)
                     if prev_dt is not None:
@@ -127,11 +137,11 @@ class HeaderAnalyzer:
 
         result["hop_path"] = hops
 
-        # Originating IP = last hop in list (earliest Received header)
+        # Originating IP = the earliest public address; without one, the earliest hop
         if hops:
-            last = hops[-1]
-            s["originating_ip"]   = last["from_ip"] or last["from"] or "N/A"
-            s["originating_host"] = last["from"] or "N/A"
+            first = next((h for h in reversed(hops) if h["from_ip"] and not h["private"]), hops[-1])
+            s["originating_ip"]   = first["from_ip"] or first["from"] or "N/A"
+            s["originating_host"] = first["from"] or "N/A"
         else:
             s["originating_ip"]   = "N/A"
             s["originating_host"] = "N/A"
@@ -154,6 +164,8 @@ class HeaderAnalyzer:
                 ipaddress.ip_address(orig_ip)   # validate before lookup
                 if not _is_private_ip(orig_ip):
                     result["geoip"] = geoip_lookup(orig_ip)
+                    if not result["geoip"]:
+                        result["notes"].append(f"GeoIP: no answer for {orig_ip}")
             except ValueError:
                 pass
 
@@ -163,6 +175,8 @@ class HeaderAnalyzer:
 
         def add(level: str, desc: str, points: int) -> None:
             nonlocal score
+            if points <= 0:                     # weight 0 switches an indicator off
+                return
             score += points
             indicators.append({"level": level, "description": desc, "points": points})
 
@@ -173,21 +187,23 @@ class HeaderAnalyzer:
         elif spf == "softfail":
             add("MEDIUM", "SPF SOFTFAIL — weak policy (~all)",            cfg.w_spf_soft)
         elif spf == "none":
-            add("LOW",    "No SPF record published",                      cfg.w_no_auth // 3)
+            add("LOW",    "No SPF result in the headers",                      (cfg.w_no_auth + 2) // 3)
 
         # DKIM
         dkim = auth.get("DKIM", "none")
         if dkim in ("fail", "permerror"):
             add("HIGH",   "DKIM FAIL — signature invalid or tampered",    cfg.w_dkim_fail)
+        elif dkim == "none" and _get_first(headers, "DKIM-Signature", ""):
+            result["notes"].append("There is a DKIM signature, but no server wrote down its result")
         elif dkim == "none":
-            add("LOW",    "No DKIM signature present",                    cfg.w_no_auth // 3)
+            add("LOW",    "No DKIM signature or result in the headers",                    (cfg.w_no_auth + 2) // 3)
 
         # DMARC
         dmarc = auth.get("DMARC", "none")
         if dmarc == "fail":
             add("HIGH",   "DMARC FAIL — policy violation",                cfg.w_dmarc_fail)
         elif dmarc == "none":
-            add("LOW",    "No DMARC policy published",                    cfg.w_no_auth // 3)
+            add("LOW",    "No DMARC result in the headers",                    (cfg.w_no_auth + 2) // 3)
 
         # Reply-To domain mismatch
         from_addr  = s.get("from", "")
@@ -195,7 +211,7 @@ class HeaderAnalyzer:
         if reply_addr:
             from_dom  = _domain_of(from_addr)
             reply_dom = _domain_of(reply_addr)
-            if from_dom and reply_dom and from_dom != reply_dom:
+            if from_dom and reply_dom and _org_domain(from_dom) != _org_domain(reply_dom):
                 add("HIGH",
                     f"Reply-To domain mismatch: FROM={from_dom}  REPLY-TO={reply_dom}",
                     cfg.w_reply_mismatch)
@@ -205,10 +221,26 @@ class HeaderAnalyzer:
         if rp and rp not in ("N/A", ""):
             fp_d = _domain_of(from_addr)
             rp_d = _domain_of(rp)
-            if fp_d and rp_d and fp_d != rp_d:
+            # newsletters use a bounce address elsewhere; DMARC pass settles that
+            if fp_d and rp_d and _org_domain(fp_d) != _org_domain(rp_d) and dmarc != "pass":
                 add("MEDIUM",
                     f"Return-Path domain differs: {rp_d}  vs  {fp_d}",
                     cfg.w_return_path)
+
+        # The domain that was authenticated is not the one shown as sender
+        if dmarc != "pass":
+            shown = _org_domain(_domain_of(from_addr))
+            for proto, field in (("DKIM", r"header\.(?:d|i)=@?([\w.-]+)"), ("SPF", r"smtp\.(?:mailfrom|mail)=(?:[^\s;@]*@)?([\w.-]+)")):
+                proven = [d.lower().rstrip(".") for d in re.findall(field, auth_raw)]
+                if auth.get(proto) == "pass" and shown and proven and shown not in map(_org_domain, proven):
+                    add("MEDIUM", f"{proto} was passed by {proven[0]}, not by the sender {shown}", cfg.w_return_path)
+
+        # An address in the display name that is not the real one
+        name, address = _split_address(_get_first(headers, "From", ""))
+        for other in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", name):
+            if _org_domain(other.lower().partition("@")[2]) != _org_domain(address.rpartition("@")[2]):
+                add("HIGH", f"Display name shows {other}, the sender is {address}", cfg.w_reply_mismatch)
+                break
 
         # Suspicious X-Mailer / User-Agent
         xm = (s.get("x_mailer", "") + " " + s.get("user_agent", "")).strip()
@@ -250,7 +282,7 @@ class HeaderAnalyzer:
         if spam_status.startswith("yes"):
             add("HIGH", f"X-Spam-Status: {s['x_spam_status'][:60]}", 20)
 
-        # NEW v1.1 — lookalike / brand impersonation
+        # lookalike / brand impersonation
         lookalikes = detect_lookalike(from_dom) if from_dom else []
         result["lookalikes"] = lookalikes
         for hit in lookalikes:
@@ -258,7 +290,7 @@ class HeaderAnalyzer:
                 f"Possible brand impersonation: {from_dom} ≈ {hit['brand']} ({hit['reason']})",
                 25)
 
-        # NEW v1.1 — ARC seal presence
+        # ARC seal presence
         arc_seal = _get_all(headers, "ARC-Seal")
         arc_msg  = _get_all(headers, "ARC-Message-Signature")
         result["arc"] = {
@@ -269,12 +301,12 @@ class HeaderAnalyzer:
         if auth.get("ARC") == "fail":
             add("HIGH", "ARC authentication FAIL", 15)
 
-        # NEW v1.1 — risky attachment filenames from MIME headers
-        att_names = extract_attachment_names(headers)
+        # risky attachment filenames
+        att_names = list(dict.fromkeys([*attachments, *extract_attachment_names(headers)]))
         result["attachments"] = att_names
         for name in att_names:
             if _RISKY_ATTACH_RE.search(name):
-                add("HIGH", f"Risky attachment filename in headers: {name}", 20)
+                add("HIGH", f"Risky attachment: {name}", 20)
             elif name.lower().endswith((".zip", ".rar", ".7z", ".gz")):
                 add("MEDIUM", f"Archive attachment filename: {name}", 8)
 

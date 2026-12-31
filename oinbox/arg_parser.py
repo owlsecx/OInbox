@@ -11,24 +11,27 @@ from .identity_constants import VERSION
 
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="oinbox",
+        prog="OInbox",
         description="OInbox — Phishing Email Header Analyzer  (owlsec.org)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  oinbox                          # launch interactive TUI
-  oinbox --file suspicious.eml    # analyze single file
-  oinbox --file header.txt --json # output JSON to stdout
-  oinbox --batch /mail/inbox/     # batch analyze folder
-  oinbox --file msg.eml --quiet   # minimal output (CI use)
+  OInbox                          # launch interactive TUI
+  OInbox --file suspicious.eml    # analyze single file
+  OInbox --file header.txt --json # output JSON to stdout
+  OInbox --batch /mail/inbox/     # batch analyze folder
+  OInbox --file msg.eml --quiet   # minimal output (CI use)
         """,
     )
-    p.add_argument("--file",     metavar="PATH",
+    src = p.add_mutually_exclusive_group()
+    src.add_argument("--file",     metavar="PATH",
                    help="Analyze a single .eml / .txt file non-interactively")
-    p.add_argument("--batch",    metavar="DIR",
+    src.add_argument("--batch",    metavar="DIR",
                    help="Batch-analyze all .eml / .txt files in a folder")
     p.add_argument("--json",     action="store_true",
-                   help="Output raw JSON (use with --file)")
+                   help="Output raw JSON")
+    p.add_argument("--html",     metavar="FILE",
+                   help="Also save the result as one self-contained page")
     p.add_argument("--no-color", action="store_true",
                    help="Disable ANSI color codes")
     p.add_argument("--quiet",    action="store_true",

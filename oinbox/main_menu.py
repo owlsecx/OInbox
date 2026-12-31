@@ -19,7 +19,7 @@ def main_menu() -> None:
         ("2", "Analyze File    ", "Load .eml / .txt header file",       C.CYAN),
         ("3", "Batch Analyze   ", "Analyze folder of .eml files",       C.YELLOW),
         ("4", "Last Results    ", "View last analysis output",           C.MAGENTA),
-        ("5", "Export          ", "Save report as JSON / CSV",           C.BLUE),
+        ("5", "Export          ", "Save report as JSON / CSV + HTML",           C.BLUE),
         ("6", "Settings        ", "Output dir, GeoIP, risk weights",    C.ORANGE),
         ("7", "GeoIP Lookup    ", "Resolve an IP to country/org",        C.CYAN),
     ]

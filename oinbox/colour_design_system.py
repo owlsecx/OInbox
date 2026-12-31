@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import re
+import sys
 from typing import Any
 
 # ═══════════════════════════════════════════════════════════════
@@ -27,6 +29,9 @@ class C:
         for attr in ("RED","GREEN","YELLOW","CYAN","WHITE","BOLD",
                      "RESET","MAGENTA","BLUE","DIM","ORANGE"):
             setattr(cls, attr, "")
+
+if not sys.stdout.isatty() or os.environ.get("NO_COLOR") or "--no-color" in sys.argv:
+    C.disable()
 
 _ANSI_STRIP = re.compile(r'\033\[[0-9;]*m')
 

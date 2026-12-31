@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from .colour_design_system import C, color
-from .ui_primitives import row, section, warn
+from .ui_primitives import _plain, row, section, warn
 
 # ═══════════════════════════════════════════════════════════════
 # RENDERING
@@ -63,10 +63,15 @@ def print_analysis(result: Dict[str, Any]) -> None:
         for proto in ("SPF", "DKIM", "DMARC", "ARC"):
             verdict = auth.get(proto)
             if verdict:
-                vc = _AUTH_COLOR.get(verdict, C.DIM)
-                row(proto, color(verdict.upper(), vc))
+                row(proto, verdict.upper(), val_color=_AUTH_COLOR.get(verdict, C.DIM))
     else:
         warn("No Authentication-Results header found.")
+
+    names = result.get("attachments", [])
+    if names:
+        section("Attachments")
+        for name in names[:20]:
+            row("File", name[:90])
 
     # ── GeoIP ─────────────────────────────────────────────────
     geo = result.get("geoip", {})
@@ -86,7 +91,7 @@ def print_analysis(result: Dict[str, Any]) -> None:
             priv  = color(" [PRIVATE]", C.DIM) if h.get("private") else ""
             ip_s  = (color(h["from_ip"], C.MAGENTA)
                      if h.get("from_ip") else color("?", C.DIM))
-            by_s  = color(h.get("by", "?")[:40], C.DIM)
+            by_s  = color(_plain(h.get("by", "?"))[:40], C.DIM)
             ds    = h.get("delay_s")
             delay_s = ""
             if ds is not None:
@@ -107,8 +112,10 @@ def print_analysis(result: Dict[str, Any]) -> None:
 
     # ── Risk Assessment ───────────────────────────────────────
     section("Risk Assessment")
-    row("Score", color(f"{score}/100", rc))
-    row("Level", color(risk, rc))
+    row("Score", f"{score}/100", val_color=rc)
+    row("Level", risk, val_color=rc)
+    for note in result.get("notes", []):
+        warn(note)
 
     indicators = result.get("indicators", [])
     if indicators:
@@ -117,7 +124,7 @@ def print_analysis(result: Dict[str, Any]) -> None:
             lc = _RISK_COLOR.get(ind["level"], C.WHITE)
             print("  " + color(f"  [{ind['level']:8s}]", lc) +
                   "  " + color(f"+{ind['points']:2d}pt", C.DIM) +
-                  "  " + color(ind["description"][:80], C.WHITE))
+                  "  " + color(_plain(ind["description"]), C.WHITE))
 
 # ═══════════════════════════════════════════════════════════════
 #   EXPORT

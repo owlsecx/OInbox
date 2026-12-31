@@ -44,7 +44,7 @@ class OHeaderConfig:
             try:
                 data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
                 for k, v in data.items():
-                    if k in self.DEFAULTS:
+                    if k in self.DEFAULTS and type(v) is type(self.DEFAULTS[k]):
                         setattr(self, k, v)
             except Exception as exc:
                 log.warning("Could not load config: %s", exc)

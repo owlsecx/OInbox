@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oinbox"
-version = "1.0"
+version = "2.0.0"
 description = "Phishing email header analyzer — parses raw email headers for SPF/DKIM/DMARC/ARC results, Received hop path, sender spoofing, lookalike/homoglyph domains and risky attachments, with a weighted risk score, batch mode and JSON/CSV reports"
 readme = "README.md"
 requires-python = ">=3.8"

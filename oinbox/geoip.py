@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .identity_constants import VERSION
 from typing import Dict
 import json
 import urllib.request
@@ -20,7 +21,7 @@ def geoip_lookup(ip: str, timeout: int = 4) -> Dict[str, str]:
     result: Dict[str, str] = {}
     try:
         url = f"http://ip-api.com/json/{ip}?fields=status,country,regionName,city,org,isp,as"
-        req = urllib.request.Request(url, headers={"User-Agent": "OInbox/3.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": f"OInbox/{VERSION}"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode())
         if data.get("status") == "success":

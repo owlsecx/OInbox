@@ -4,6 +4,7 @@ from typing import Any, Dict, List
 import csv
 import json
 import os
+import re
 
 from .ui_primitives import err, ts_compact
 
@@ -20,9 +21,29 @@ def _ensure_dir(out_dir: str) -> None:
         raise
 
 
+def _free_path(out_dir: str, base: str, ending: str, source: str = "") -> str:
+    """A name that is not taken: several reports are written within one second."""
+    stem = re.sub(r"[^\w.-]+", "_", os.path.splitext(source)[0])[:60].strip("._")
+    base = os.path.join(out_dir, base + (f"_{stem}" if stem else ""))
+    path, n = base + ending, 1
+    while os.path.exists(path):
+        n += 1
+        path = f"{base}_{n}{ending}"
+    return path
+
+
+def save_page(page: str, out_dir: str = "", path: str = "") -> str:
+    if not path:
+        _ensure_dir(out_dir)
+        path = _free_path(out_dir, f"oheader_{ts_compact()}", ".html")
+    with open(path, "w", encoding="utf-8", errors="replace") as fh:
+        fh.write(page)
+    return path
+
+
 def save_json_report(result: Dict[str, Any], out_dir: str) -> str:
     _ensure_dir(out_dir)
-    path = os.path.join(out_dir, f"oheader_{ts_compact()}.json")
+    path = _free_path(out_dir, f"oheader_{ts_compact()}", ".json", result.get("_file", ""))
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(result, fh, indent=2, ensure_ascii=False)
     return path
@@ -30,7 +51,7 @@ def save_json_report(result: Dict[str, Any], out_dir: str) -> str:
 
 def save_batch_csv(results: List[Dict[str, Any]], out_dir: str) -> str:
     _ensure_dir(out_dir)
-    path   = os.path.join(out_dir, f"oheader_batch_{ts_compact()}.csv")
+    path   = _free_path(out_dir, f"oheader_batch_{ts_compact()}", ".csv")
     fields = [
         "file", "risk_level", "risk_score",
         "from", "subject", "originating_ip",

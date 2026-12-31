@@ -32,7 +32,9 @@ def show_help() -> None:
         ("CLI FLAGS", [
             "--file PATH     analyze a single file non-interactively",
             "--batch DIR     analyze a whole folder, print CSV",
-            "--json          output raw JSON (use with --file)",
+            "--json          output raw JSON",
+            "--html FILE     also save one self-contained page",
+            "--geoip         ask ip-api.com about the first public address",
             "--no-color      disable ANSI colors",
             "--quiet         suppress banner and progress",
         ]),

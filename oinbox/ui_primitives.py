@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, Optional
-import os
+import sys
 
-from .colour_design_system import C, color
+from .colour_design_system import C, color, strip_ansi
 
 # ═══════════════════════════════════════════════════════════════
 # UI PRIMITIVES
@@ -12,13 +12,11 @@ from .colour_design_system import C, color
 
 
 def clear() -> None:
-    os.system("cls" if os.name == "nt" else "clear")
+    if sys.stdout.isatty():
+        print("\033[H\033[2J\033[3J", end="", flush=True)
 
 def pause() -> None:
-    try:
-        input(color("\n  [↩] Press Enter to continue...", C.YELLOW))
-    except (EOFError, KeyboardInterrupt):
-        pass
+    input(color("\n  [↩] Press Enter to continue...", C.YELLOW))
 
 def print_header(title: str) -> None:
     print()
@@ -30,12 +28,20 @@ def section(title: str) -> None:
     print()
     print(color("  ┌─ " + title, C.YELLOW + C.BOLD))
 
+# a mail may carry control characters that would change the terminal
+_NO_CONTROL = {c: "·" for c in (*range(9), *range(11, 32), *range(127, 160))}
+
+
+def _plain(val: Any) -> str:
+    return strip_ansi(str(val)).translate(_NO_CONTROL)
+
+
 def row(key: str, val: Any, width: int = 24, val_color: Optional[str] = None) -> None:
     vc  = val_color or C.WHITE
     pad = width - len(str(key))
     print("  " + color("│", C.YELLOW) + "  " +
           color(str(key) + ":" + " " * max(pad, 1), C.CYAN) +
-          color(str(val), vc))
+          color(_plain(val), vc))
 
 def ok(msg: str) -> None:
     print("  " + color("[✔]", C.GREEN) + "  " + color(msg, C.WHITE))
@@ -57,20 +63,14 @@ def ts_compact() -> str:
 
 def _prompt(label: str, default: str = "") -> str:
     hint = f" [{default}]" if default else ""
-    try:
-        val = input(color("  [»] ", C.YELLOW) +
-                    color(f"{label}{hint}: ", C.WHITE)).strip()
-    except EOFError:
-        return default
+    val = input(color("  [»] ", C.YELLOW) +
+                color(f"{label}{hint}: ", C.WHITE)).strip()
     return val if val else default
 
 def _prompt_bool(label: str, default: bool = False) -> bool:
     d   = "Y/n" if default else "y/N"
-    try:
-        raw = input(color("  [»] ", C.YELLOW) +
-                    color(f"{label} [{d}]: ", C.WHITE)).strip().lower()
-    except EOFError:
-        return default
+    raw = input(color("  [»] ", C.YELLOW) +
+                color(f"{label} [{d}]: ", C.WHITE)).strip().lower()
     if not raw:
         return default
     return raw in ("y", "yes", "1", "true")

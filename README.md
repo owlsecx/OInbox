@@ -4,22 +4,26 @@
 SPF · DKIM · DMARC · ARC · hop path · spoofing · lookalike domains · risk scoring</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000" alt="Platform Linux"/>
-  <img src="https://img.shields.io/badge/Category-OForensics-0a0a0a?style=flat-square&labelColor=b30000" alt="Category OForensics"/>
-  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000" alt="License GPL-3.0-only"/>
-  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000" alt="Python 3.8+"/>
+  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Category-OForensics-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000"/>
   <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000" alt="OwlSec Toolkit"/>
-  <img src="https://img.shields.io/badge/Version-1.0-0a0a0a?style=flat-square&labelColor=b30000" alt="Version 1.0"/>
+  <img src="https://img.shields.io/badge/Version-2.0.0-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
 
 <p align="center">
-  <a href="https://github.com/owlsecx/OInbox/releases/tag/v1.0"><b>⬇️ Download v1.0</b></a> ·
+  <a href="https://github.com/owlsecx/OInbox/releases/tag/v2.0.0"><b>⬇️ Download v2.0.0</b></a> ·
   <a href="https://owlsec.org"><b>owlsec.org</b></a>
 </p>
 
 ---
 
-> ⚠️ **AUTHORISED USE ONLY** — Analyse only email you are permitted to inspect. Unauthorised use is illegal.
+> ⚠️ **For EDUCATIONAL and AUTHORIZED forensic analysis ONLY.** Analyse only email
+> you are permitted to inspect.
+
+> ⚠️ **AUTHORISED USE ONLY** — Use only on systems and data you own or have
+> explicit written permission to assess. Unauthorised use is illegal.
 
 ## 📌 Overview
 
@@ -49,17 +53,17 @@ overall — scored and exportable, with a batch mode for a whole quarantine fold
 - **Spoofing** — From vs Return-Path vs authenticated domain mismatch
 - **Lookalike domains** — homoglyph normalisation against a brand list
 - **Free-mail / bulk-mailer** sender detection
-- **Attachments** — extracts names, flags risky extensions
+- **Attachments** — names from the whole message, flags risky extensions
 - **GeoIP** — optional sender-IP enrichment (`--geoip` / `--no-geoip`)
 - **Risk score** with a graded verdict (exit 2 on high risk)
-- **Batch mode** over a folder, **JSON / CSV** reports
+- **Batch mode** over a folder, **JSON / CSV / self-contained HTML** reports
 - Interactive menu-driven TUI and a full non-interactive CLI
 
 ## ⚙️ Requirements
 
-- **Linux**
-- Prebuilt binary: nothing else needed
-- From source: Python 3.8+, standard library only
+- **OS:** Linux (Debian / Owl OS / Ubuntu / Kali / Arch)
+- **Python:** 3.8+
+- **Dependencies:** Python standard library only (no external pip packages required)
 
 ## 📥 Install
 
@@ -77,6 +81,7 @@ OInbox                                   # interactive menu
 OInbox --file message.eml                # analyse a single message
 OInbox --file message.eml --json         # machine-readable output
 OInbox --batch ./quarantine --quiet      # analyse a folder
+OInbox --batch ./quarantine --html mails.html    # one self-contained page
 OInbox --file message.eml --no-geoip     # skip the network lookup
 OInbox --version
 ```
@@ -85,22 +90,30 @@ OInbox --version
 
 A Python package (`oinbox/`): `identity_constants`, `logging_setup`,
 `colour_design_system`, `banner`, `help_text`, `ui_primitives`, `config_model`,
-`session_state`, `geoip`, `regex_parsers`, `lookalike`, `analyzer`, `render`,
-`reports`, `interactive_modules`, `cli_mode`, `main_menu`, `arg_parser` and
+`session_state`, `geoip`, `regex_parsers`, `message`, `lookalike`, `analyzer`, `render`,
+`page`, `htmlkit`, `interrupt`, `reports`, `interactive_modules`, `cli_mode`, `main_menu`, `arg_parser` and
 `entry_point`.
+
+---
 
 ## 🤝 Feedback and security
 
 Report suspected vulnerabilities privately to **team@owlsec.org**. See the [security policy](https://github.com/owlsecx/owl-os/blob/main/SECURITY.md).
 
-For non-security bugs and suggestions, [open an issue](https://github.com/owlsecx/OInbox/issues).
+For non-security bugs and suggestions, [open an issue](https://github.com/owlsecx/OInbox/issues). Pull requests are welcome.
 
-See [TRUST.md](https://github.com/owlsecx/owl-os/blob/main/TRUST.md) for release verification and licensing information.
+---
 
 ## 📦 Part of OwlSec Toolkit
 
 This tool is part of the [OwlSec collection](https://github.com/owlsecx/owl-os#tools) of 313 open-source tools. [Owl OS 1.0 Security Core](https://owlsec.org) includes 275+ original tools and 100+ industry-standard tools.
 
+🔗 [owlsec.org](https://owlsec.org)
+
+---
+
 ## ©️ License
 
-© 2026 Khaled.s.Haddad / Owlsec LLC — [GNU General Public License v3.0 only](LICENSE) (SPDX: `GPL-3.0-only`).
+© 2026 Khaled.s.Haddad / Owlsec LLC
+
+Released under the [GNU General Public License v3.0 only](LICENSE) (SPDX: `GPL-3.0-only`).
